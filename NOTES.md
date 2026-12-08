@@ -6,12 +6,12 @@ For anyone fine-tuning or retraining this vocoder. For usage, see [README.md](RE
 
 The pc_nsf_hifigan figures are from the OpenVPI release notes (`pc-nsf-hifigan-44.1k-hop512-128bin-2025.02`).
 
-| | pc_nsf_hifigan 2025.02 | chiaki_vocoder 2026.11 |
+| | pc_nsf_hifigan 2025.02 | chiaki_vocoder 2026.12.1 |
 |---|---|---|
 | Architecture | PC-NSF-HiFiGAN (MiniNSF) | NSF-HiFiGAN (full NSF, 8 harmonics) |
 | Generator parameters | Not stated | 14.2M |
 | Training data | About 79 h | About 22 h (21 h of recordings plus GTA mels) |
-| Training steps | 40k + 108k (unit not stated) | 488k global steps from scratch, then staged fine-tuning |
+| Training steps | 40k + 108k (unit not stated) | 488k global steps from scratch, then staged fine-tuning (stages 2–12 below) |
 | Interface | 44.1 kHz, hop 512, win/FFT 2048, 128 bins, 40–16000 Hz | Same, drop-in replacement |
 | Pitch range | E2–D#7 | Training f0 65–1400 Hz (about C2–F6), plus pitch augmentation up to 1.9×; higher is untested |
 | Tone shift (mel/f0 mismatch) | ±12 semitones | Usable but less natural than pc_nsf; keep negative shifts above −7 semitones |
@@ -31,6 +31,15 @@ DiffSinger acoustic-model output, level-matched, A/B order randomized, "same" al
 | Full song exported from OpenUtau | 8 / 3 / 1 |
 | High lines of the same song | 4 / 0 / – |
 | Tone shift −4, −7, +7 (4 pairs each) | 1 / 11 / – |
+
+These rows compare 2026.11 with pc_nsf. For 2026.12.1, A/B against its own predecessors on six inhales from different songs and languages, plus short high-note and consonant windows:
+
+| Pair | Inhales | High notes | Consonants | Plain singing |
+|---|---|---|---|---|
+| Stage 11 vs 2026.11.1 | 6 / 0 / – | 3 / 1 / – | 2 / 0 / 2 | 2 / 1 / 1 |
+| 2026.12.1 (stage 12) vs stage 11 | 6 / 1 / 3 | 0 / 1 / 3 | 0 / 1 / 3 | — |
+
+pc_nsf still won every inhale pair against stage 10, and a Mandarin inhale test against stage 11 also favoured pc_nsf.
 
 ### Tone shift
 
@@ -54,7 +63,7 @@ No non-commercial or unclear-license data was used.
 
 ## Training recipe
 
-openvpi/SingingVocoders (commit a930663), with no pretrained weights. CQTD and the final-stage losses need a modified task (`training/nsf_HiFigan_cqt_task.py`) that is not in upstream or in this repository.
+openvpi/SingingVocoders (commit a930663). CQTD and the final-stage losses need a modified task (`training/nsf_HiFigan_cqt_task.py`) that is not in upstream or in this repository.
 
 | Stage | Change | Purpose |
 |---|---|---|
@@ -66,8 +75,16 @@ openvpi/SingingVocoders (commit a930663), with no pretrained weights. CQTD and t
 | 6 | Add GTA mels | Match acoustic-model mels |
 | 7 | Random pitch-up 1.0–1.9× (probability 0.5), 12k global steps | High notes (= 2026.11) |
 | 8 | Pitch augmentation widened to 0.5–1.9× (pitch-down too), low-note clips oversampled, a per-harmonic level loss, 12k global steps from 2026.11 | Low notes (= 2026.11.1) |
+| 9 | From 2026.11.1: lr 3e-5, harmonic-gap loss per band (2–4 / 4–6 / 6–9 / 9–12 kHz, n_fft 4096), MRD and CQTD weights 0.5, batch 5 × 2, 4k global steps | High harmonics |
+| 10 | Add a frame-synchronous waveform loss on breath frames, 4k global steps | First step against the inhale trill |
+| 11 | Replace that loss with a frame-fold discriminator (waveform folded at the hop size into a 2-D map), complex STFT loss on voiced frames only, breath-centred crops (probability 0.5), 4k global steps | Remove the trill without the frame-alternating artefact stage 10 left |
+| 12 | Cosine generator lr down to 5e-6, breath-centred crops at 0.25, 4k global steps from stage 11 (= 2026.12.1) | Less trill; longer runs lost consonants |
 
-Stage 1 barely improves after 224k. After stage 5, long runs bring the 2 kHz resonance back, so keep the later stages short.
+Stage 1 barely improves after 224k. After stage 5, long runs bring the 2 kHz resonance back, so keep the later stages short. Running stage 12 to 12k global steps lost to stage 11 on consonants 0 / 4 and inhales 1 / 3, so the 4k checkpoint was kept.
+
+Stage 12 trained an extra noise branch (filtered noise mixed in on breaths). Its learned mix weight went to zero, so the branch was removed before export; the released generator has the same tensors as 2026.11.1.
+
+**Why the trill happens.** OpenUtau and DiffSinger interpolate f0 through breaths, so the NSF sine source never switches to noise there. Breath noise then comes from a deterministic network that repeats every 512 samples (86.13 Hz). MPD periods are coprime with 512 and do not see it; a frame-fold discriminator does. Hand-written frame statistics (frame-sync energy, envelope modulation, frame correlation) were all gamed or missed what the ear heard, and real noise on breath frames removed the trill but sounded unnatural.
 
 Final-stage overrides (the full config is `finetune/training_config.yaml`):
 
@@ -75,25 +92,34 @@ Final-stage overrides (the full config is `finetune/training_config.yaml`):
 use_stftloss: true
 lab_aux_stftloss: 10
 use_cqtd: true
+lab_cqtd: 0.5
+lab_mrd: 0.5
 d_highpass_hz: 45
 lab_harm_gap: 5
-harm_gap_uv_weight: 0.3
+harm_gap_per_band: true
+harm_gap_n_fft: 4096
+lab_harm_level: 5
 lab_band_bias: 5
+lab_breath: 15
+lab_cplx: 10
+cplx_voiced_only: true
+lab_ffd: 1.0
+breath_crop_prob: 0.25
 key_aug: true
 key_aug_prob: 0.5
 aug_min: 0.5
 aug_max: 1.9
 ```
 
-AdamW (lr 1e-4, betas 0.8 / 0.99), batch size 10, 48-frame crops.
+AdamW (lr 3e-5 with a cosine decay to 5e-6 for the generator, betas 0.8 / 0.99), batch 5 with 2-step accumulation, 48-frame crops.
 
 ## Fine-tuning
 
-`finetune/chiaki_vocoder_2026.11.1_GD.ckpt` loads into upstream SingingVocoders (commit a930663) with `configs/base_hifi.yaml`. Its `model_args` and mel settings already match, so only these need changing:
+`finetune/chiaki_vocoder_2026.12.1_GD.ckpt` loads into upstream SingingVocoders (commit a930663) with `configs/base_hifi.yaml`. Its `model_args` and mel settings already match, so only these need changing:
 
 ```yaml
 finetune_enabled: true
-finetune_ckpt_path: path/to/chiaki_vocoder_2026.11.1_GD.ckpt
+finetune_ckpt_path: path/to/chiaki_vocoder_2026.12.1_GD.ckpt
 f0_max: 1400        # upstream default is 1100
 # optional, to keep the high range of this model
 key_aug: true
@@ -101,7 +127,7 @@ aug_min: 0.5
 aug_max: 1.9
 ```
 
-The generator, MPD and MSD load as-is. The MRD and CQTD weights in the checkpoint are ignored, because upstream does not have them. Fine-tuning then uses upstream's losses only, so the hoarseness and the consonant resonance that stages 4–5 removed may come back on long runs. Keep runs short and compare checkpoints by ear.
+The generator, MPD and MSD load as-is. The MRD and CQTD weights in the checkpoint are ignored, because upstream does not have them. The discriminators in this checkpoint come from step 8k of the stage-12 run (the 4k G+D checkpoint was not kept); the frame-fold discriminator is not included. Fine-tuning then uses upstream's losses only, so the hoarseness and the consonant resonance that stages 4–5 removed may come back on long runs. Keep runs short and compare checkpoints by ear.
 
 The modified task for CQTD and the extra losses is not included in this repository.
 
@@ -137,7 +163,7 @@ Absolute SingMOS scores varied from 1.1 to 4.9 with the content, so only differe
 
 - **Tone shift** sounds less natural than pc_nsf's (see above). A pc_aug experiment is planned.
 - **Low male voices** (below about C3) sounded rougher than with pc_nsf in 2026.11, because the training data is mostly female. On a baritone DiffSinger voicebank, with the same mel through both vocoders, 2026.11's median HNR on held A2–C3 notes was 16 dB vs pc_nsf's 29 dB; above about A3 the two were equal. 2026.11.1 won a blind test against 2026.11 on a baritone voicebank 3 / 0 / 1.
-- **Inhales and breath noise** sound less natural than pc_nsf's and follow the fine structure of the input mel less closely. A texture loss and mel-shaped noise on breath frames did not help. Noise that follows the mel more closely sounded worse, so mel fine-structure correlation is not a good target.
+- **Inhales and breath noise** still sound less natural than pc_nsf's, though 2026.12.1 removed most of the 86 Hz trill. A texture loss and mel-shaped noise on breath frames did not help. Noise that follows the mel more closely sounded worse, so mel fine-structure correlation is not a good target.
 
 ## Compute
 
@@ -147,4 +173,4 @@ Absolute SingMOS scores varied from 1.1 to 4.9 with the content, so only differe
 | Google Colab | Mostly L4 | About 20 GPU hours | 100 compute units |
 | AWS g5.xlarge | A10G 24 GB | 209 GPU hours (129 Spot, 80 on-demand) | About US$180 |
 
-About 230 cloud GPU hours in total, not counting the local machine. This includes failed experiments, parameter tuning, GTA rendering and the evaluation renders for the blind tests. Rerunning the recipe above takes much less.
+About 230 cloud GPU hours in total, not counting the local machine. This includes failed experiments, parameter tuning, GTA rendering and the evaluation renders for the blind tests. Rerunning the recipe above takes much less. Stages 9–12 ran on the local Apple Silicon machine, plus about 22 Colab compute units for a parallel run of the stage 9 recipe.

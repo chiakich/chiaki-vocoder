@@ -1,33 +1,38 @@
-# chiaki_vocoder_2026.11 final-stage training config (stage 7 in NOTES.md): 12000 global steps (6000 real steps).
-# Base: openvpi/SingingVocoders a930663; the final-stage overrides are at the bottom.
-# use_cqtd, lab_harm_gap, lab_band_bias need the modified task
-# (training/nsf_HiFigan_cqt_task.py), which is not part of upstream SingingVocoders.
+# chiaki_vocoder_2026.12.1 final-stage training config (e3q, 4000 global steps from e3n_4000; see NOTES.md).
+# Base: openvpi/SingingVocoders a930663. The noise branch, FFD, CQTD and the extra losses need the modified task,
+# which is not part of upstream SingingVocoders or this repository. The released weights have the noise branch removed (its gate had shut).
 DataIndexPath: path/to/your/index
 audio_num_mel_bins: 128
 audio_sample_rate: 44100
+aug_max: 1.9
+aug_min: 0.5
 aug_num: 1
-batch_size: 10
+batch_size: 5
 binarization_args:
   num_workers: 8
   shuffle: true
 binary_data_dir: null
+breath_crop_prob: 0.25
 clip_grad_norm: null
+cplx_voiced_only: true
 crop_mel_frames: 48
+d_highpass_hz: 45
 data_input_path: []
 data_out_path: []
 dataloader_prefetch_factor: 2
 discriminate_optimizer_args:
   beta1: 0.8
   beta2: 0.99
-  lr: 0.0001
+  lr: 3.0e-05
   optimizer_cls: torch.optim.AdamW
   weight_decay: 0
 ds_workers: 4
 f0_max: 1400
 f0_min: 65
+ffd_lr: 0.0002
 fft_size: 2048
-finetune_ckpt_path: null  # finetune/chiaki_vocoder_2026.11_GD.ckpt, with finetune_enabled: true
-finetune_enabled: false
+finetune_ckpt_path: null  # finetune/chiaki_vocoder_2026.12.1_GD.ckpt, with finetune_enabled: true
+finetune_enabled: true
 finetune_ignored_params: []
 finetune_strict_shapes: true
 fmax: 16000
@@ -35,14 +40,45 @@ fmax_for_loss: null
 fmin: 40
 freezing_enabled: false
 frozen_params: []
+g_lr_cosine: 5.0e-06
 generater_optimizer_args:
   beta1: 0.8
   beta2: 0.99
-  lr: 0.0001
+  lr: 3.0e-05
   optimizer_cls: torch.optim.AdamW
   weight_decay: 0
+grad_accum: 2
+harm_gap_band_w:
+- 1.0
+- 1.0
+- 1.0
+- 2.0
+harm_gap_bands:
+- - 2000
+  - 4000
+- - 4000
+  - 6000
+- - 6000
+  - 9000
+- - 9000
+  - 12000
+harm_gap_n_fft: 4096
+harm_gap_per_band: true
+harm_gap_uv_weight: 0.3
 hop_size: 512
+key_aug: true
+key_aug_prob: 0.5
 lab_aux_melloss: 45
+lab_aux_stftloss: 10
+lab_band_bias: 5
+lab_breath: 15
+lab_cplx: 10
+lab_cqtd: 0.5
+lab_ffd: 1.0
+lab_harm_gap: 5
+lab_harm_level: 5
+lab_mrd: 0.5
+lab_vgate: 1.0
 log_interval: 100
 loss_fft_sizes:
 - 2048
@@ -81,7 +117,7 @@ lr_scheduler_args:
   min_lr: 1.0e-05
   scheduler_cls: lr_scheduler.scheduler.WarmupLR
   warmup_steps: 5000
-max_updates: 488000
+max_updates: 16000
 mel_vmax: 1.5
 mel_vmin: -6.0
 model_args:
@@ -94,6 +130,7 @@ model_args:
   - 23
   - 37
   mini_nsf: false
+  noise_branch: 1
   noise_sigma: 0.0
   resblock: '1'
   resblock_dilation_sizes:
@@ -124,6 +161,7 @@ model_args:
   - 2
   - 2
 nccl_p2p: true
+noise_branch_lr: 0.0002
 num_ckpt_keep: 3
 num_sanity_val_steps: 2
 num_valid_plots: 100
@@ -131,8 +169,8 @@ pc_aug: false
 pc_aug_key: 12
 pc_aug_rate: 0.5
 pe: parselmouth
-permanent_ckpt_interval: 100000
-permanent_ckpt_start: 100000
+permanent_ckpt_interval: 4000
+permanent_ckpt_start: 2000
 pl_trainer_accelerator: auto
 pl_trainer_devices: auto
 pl_trainer_num_nodes: 1
@@ -145,21 +183,11 @@ raw_data_dir: []
 seed: 114514
 task_cls: training.nsf_HiFigan_cqt_task.nsf_HiFigan_cqt
 train_set_name: train
-val_check_interval: 2000
+use_cqtd: true
+use_stftloss: true
+val_check_interval: 4000
 val_num: 1
 valid_set_name: valid
 volume_aug: true
 volume_aug_prob: 0.5
 win_size: 2048
-# --- final-stage overrides ---
-use_stftloss: true
-lab_aux_stftloss: 10
-use_cqtd: true
-d_highpass_hz: 45
-lab_harm_gap: 5
-harm_gap_uv_weight: 0.3
-lab_band_bias: 5
-key_aug: true
-key_aug_prob: 0.5
-aug_min: 0.5
-aug_max: 1.9

@@ -8,7 +8,7 @@
 
 An NSF-HiFiGAN vocoder (mel + f0 to waveform) for singing voice synthesis, trained from scratch. It uses the same interface as the OpenVPI 44.1 kHz, 128-bin community vocoders, so it works as a drop-in replacement in DiffSinger and OpenUtau. The weights are Apache-2.0: free for commercial use, fine-tuning and redistribution.
 
-Current version: **2026.11.1**
+Current version: **2026.12.1**
 
 ## Why
 
@@ -18,11 +18,11 @@ Most of the training data is my own female voice, so other voicebanks, especiall
 
 ## Quick start (OpenUtau)
 
-1. Download `chiaki_vocoder_2026.11.1.oudep` from the [latest release](https://github.com/chiakich/chiaki-vocoder/releases/latest).
+1. Download `chiaki_vocoder_2026.12.1.oudep` from the [latest release](https://github.com/chiakich/chiaki-vocoder/releases/latest).
 2. Drag it into the OpenUtau window and confirm.
-3. In the voicebank's `dsconfig.yaml`, set `vocoder: chiaki_vocoder_2026.11.1`.
+3. In the voicebank's `dsconfig.yaml`, set `vocoder: chiaki_vocoder_2026.12.1`.
 
-To bundle it with a voicebank instead, put `chiaki_vocoder_2026.11.1.onnx` and [`vocoder.yaml`](vocoder.yaml) in the voicebank's `dsvocoder/` folder and set `vocoder: dsvocoder`.
+To bundle it with a voicebank instead, put `chiaki_vocoder_2026.12.1.onnx` and [`vocoder.yaml`](vocoder.yaml) in the voicebank's `dsvocoder/` folder and set `vocoder: dsvocoder`.
 
 Tone shift (SHFC) works but sounds less natural than with pc_nsf_hifigan; keep it above −7 semitones.
 
@@ -30,10 +30,10 @@ Tone shift (SHFC) works but sounds less natural than with pc_nsf_hifigan; keep i
 
 | File | Where | Use |
 |---|---|---|
-| `chiaki_vocoder_2026.11.1.oudep` | Releases | OpenUtau dependency package |
-| `chiaki_vocoder_2026.11.1.onnx` | Releases, Hugging Face | Inference (OpenUtau / DiffSinger ONNX) |
-| `chiaki_vocoder_2026.11.1.ckpt` | Releases, Hugging Face | Generator weights, `{'generator': state_dict}` |
-| `chiaki_vocoder_2026.11.1_GD.ckpt` | Releases, Hugging Face (`finetune/`) | Generator and discriminators, for fine-tuning with SingingVocoders |
+| `chiaki_vocoder_2026.12.1.oudep` | Releases | OpenUtau dependency package |
+| `chiaki_vocoder_2026.12.1.onnx` | Releases, Hugging Face | Inference (OpenUtau / DiffSinger ONNX) |
+| `chiaki_vocoder_2026.12.1.ckpt` | Releases, Hugging Face | Generator weights, `{'generator': state_dict}` |
+| `chiaki_vocoder_2026.12.1_GD.ckpt` | Releases, Hugging Face (`finetune/`) | Generator and discriminators, for fine-tuning with SingingVocoders |
 | [`vocoder.yaml`](vocoder.yaml), [`config.json`](config.json), [`finetune/training_config.yaml`](finetune/training_config.yaml) | This repo | OpenUtau config, generator hyperparameters, final-stage training config |
 
 Checksums are in [`SHA256SUMS`](SHA256SUMS). Older versions are kept as tags on Hugging Face and as releases here.
@@ -47,6 +47,7 @@ Checksums are in [`SHA256SUMS`](SHA256SUMS). Older versions are kept as tags on 
 
 Blind A/B tests on DiffSinger output (level-matched, order randomized, "same" allowed):
 
+- 2026.12.1 reduces the "tongue trill" in inhales: a buzz at the mel frame rate (86 Hz) that 2026.11.1 put into breaths. It is a short fine-tune of 2026.11.1; its parent beat 2026.11.1 on inhales 6 / 0, high notes 3 / 1, consonants 2 / 0 / 2 and plain singing 2 / 1 / 1, and 2026.12.1 beat that parent on inhales 6 / 1 / 3 with high notes and consonants 0 / 1 / 3 each. Inhales still sound less natural than with pc_nsf_hifigan.
 - 2026.11.1 vs 2026.11: low male voice 3 / 0 / 1; DiffSinger songs 3 / 3 / 2; tone shift 3 / 2 / 1.
 - 2026.11 vs pc_nsf_hifigan 2025.02: full OpenUtau song 8 / 3 / 1; high lines 4 / 0; tone shift 1 / 11.
 
